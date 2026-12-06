@@ -1,0 +1,118 @@
+name: Java Application CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feature/**"
+  pull_request:
+    branches:
+      - main
+  # Вариант 8: ручной запуск с выбором режима тестирования
+  workflow_dispatch:
+    inputs:
+      test_mode:
+        description: 'Режим тестирования'
+        required: true
+        type: choice
+        default: full
+        options:
+          - unit
+          - integration
+          - full
+
+permissions:
+  contents: read
+
+concurrency:
+  group: java-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Build and tests (mode - ${{ inputs.test_mode || 'full' }})
+    runs-on: windows-latest
+    env:
+      # При push и pull_request параметра нет, поэтому режим по умолчанию - full.
+      TEST_MODE: ${{ inputs.test_mode || 'full' }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Show toolchain and selected mode
+        shell: pwsh
+        run: |
+          java -version
+          mvn -version
+          Write-Host "Selected test mode: $env:TEST_MODE"
+          "### Test mode: $env:TEST_MODE" >> $env:GITHUB_STEP_SUMMARY
+
+      # unit        - только модульные тесты (Surefire), Failsafe пропущен
+      # integration - только интеграционные тесты (Failsafe), Surefire не находит тестов
+      # full        - все тесты
+      - name: Build and verify (selected mode)
+        shell: pwsh
+        run: |
+          switch ($env:TEST_MODE) {
+            'unit' {
+              mvn -B -ntp clean verify "-DskipITs=true"
+            }
+            'integration' {
+              mvn -B -ntp clean verify "-Dtest=NoSuchUnitTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+            }
+            default {
+              mvn -B -ntp clean verify
+            }
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Generate Surefire HTML report
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path 'target/surefire-reports') {
+            mvn -B -ntp surefire-report:report-only
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            Write-Host 'Surefire reports are absent.'
+          }
+
+      - name: Generate JaCoCo HTML report
+        if: always()
+        shell: pwsh
+        run: |
+          if (Test-Path 'target/jacoco.exec') {
+            mvn -B -ntp jacoco:report
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            Write-Host 'JaCoCo execution data is absent.'
+          }
+
+      - name: Upload test and coverage reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-windows
+          path: |
+            target/surefire-reports/**
+            target/failsafe-reports/**
+            target/site/surefire-report.html
+            target/site/jacoco/**
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Upload executable JAR
+        if: success()
+        uses: actions/upload-artifact@v7
+        with:
+          name: task-manager-jar
+          path: target/task-manager-cicd-1.0.0.jar
+          if-no-files-found: error
+          retention-days: 7
