@@ -4,7 +4,9 @@ pipeline {
      * Если такого агента нет, замените блок agent на: agent any
      */
     agent any
-
+    environment {
+        PATH = "C:\\Program Files\\apache-maven-3.9.16\\bin;${env.PATH}"
+    }
     options {
         timestamps()
         disableConcurrentBuilds()
