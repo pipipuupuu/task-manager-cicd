@@ -3,9 +3,7 @@ pipeline {
      * Конвейер выполняется на Windows Agent с меткой windows-java21-agent.
      * Если такого агента нет, замените блок agent на: agent any
      */
-    agent {
-        label 'windows-java21-agent'
-    }
+    agent any
 
     options {
         timestamps()
