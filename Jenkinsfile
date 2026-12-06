@@ -1,8 +1,5 @@
 pipeline {
-    /*
-     * Конвейер выполняется на Windows Agent с меткой windows-java21-agent.
-     * Если такого агента нет, замените блок agent на: agent any
-     */
+
     agent any
     environment {
          PATH = "C:\\Tools\\apache-maven-3.9.16\\bin;${env.PATH}"
@@ -43,14 +40,14 @@ pipeline {
         stage('Static Analysis') {
             steps {
                 echo 'Статический анализ исходного кода (Checkstyle)'
-                bat 'mvn -B -ntp checkstyle:check'
+                bat 'mvn -B -ntp clean checkstyle:check'
             }
         }
 
         stage('Build and Verify') {
             steps {
                 echo 'Запуск полной проверки проекта (модульные и интеграционные тесты)'
-                bat 'mvn -B -ntp clean verify'
+                bat 'mvn -B -ntp verify'
             }
         }
 
